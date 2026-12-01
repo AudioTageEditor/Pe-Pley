@@ -1,0 +1,44 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip
+        run: |
+          for z in *.zip; do [ -f "$z" ] && unzip -o "$z" -x '.github/*'; done || true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Build APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Terbitkan ke Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSI=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          APK="PePley-v$VERSI.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          if gh release view "v$VERSI" >/dev/null 2>&1; then
+            gh release upload "v$VERSI" "$APK" --clobber
+          else
+            gh release create "v$VERSI" "$APK" --title "Pe Pley v$VERSI" --notes "APK Pe Pley versi $VERSI"
+          fi
+          
